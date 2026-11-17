@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFile} from 'node:fs/promises';
 async function environment(options={}){
  const pages=new Map([[1,{id:1,url:'https://www.zhipin.com/',title:'BOSS',windowId:1}],[2,{id:2,url:'https://example.com/',title:'Example',windowId:1}]]);const windows=new Map([[1,{id:1,focused:true,state:'normal',left:0,top:0,width:1200,height:800,type:'normal'}]]);let nextWindowId=10,nextTabId=10;let popup;const calls=[];const lifecycle={};const saved={};const sessionSaved={};const attachedTabs=new Set();const posted=[];const downloadCalls=[];let nativeConnections=0;
- const event=()=>({addListener(){}});const chrome={tabs:{get:async id=>pages.get(id),query:async options=>options.active?[pages.get(1)]:options.windowId!==undefined?[...pages.values()].filter(t=>t.windowId===options.windowId):options.groupId!==undefined?[...pages.values()].filter(t=>t.groupId===options.groupId):[...pages.values()],create:async({url,windowId})=>{const t={id:nextTabId++,url,title:'New tab',windowId:windowId??1};pages.set(t.id,t);return t},move:async(tabIds,{windowId}={})=>{for(const id of [].concat(tabIds)){const t=pages.get(Number(id));if(t&&windowId!==undefined)t.windowId=windowId}},onRemoved:{addListener(fn){lifecycle.tabRemoved=fn}}},windows:{create:async options=>{const id=nextWindowId++;const win={id,focused:options.focused??false,state:'normal',left:options.left??0,top:options.top??0,width:options.width??1200,height:options.height??800,type:'normal'};windows.set(id,win);const tab={id:nextTabId++,url:options.url,title:'New window',windowId:id};pages.set(tab.id,tab);return{...win,tabs:[tab]}},get:async id=>windows.get(id),getAll:async()=>[...windows.values()].map(w=>({...w,tabs:[...pages.values()].filter(t=>t.windowId===w.id)})),remove:async id=>{windows.delete(id);for(const[tabId,tab]of pages)if(tab.windowId===id)pages.delete(tabId)},update:async(id,changes)=>Object.assign(windows.get(id),changes),getLastFocused:async()=>[...windows.values()].find(w=>w.focused)??[...windows.values()][0]},debugger:{attach:async({tabId})=>{if(attachedTabs.has(tabId))throw Error('Another debugger is already attached to the tab.');attachedTabs.add(tabId)},detach:async({tabId})=>{attachedTabs.delete(tabId)},onDetach:event(),onEvent:event(),sendCommand:async(target,method)=>{calls.push(method);if(method==='Runtime.enable')throw Error('Continuous console collection must not be enabled');if(method==='Page.getLayoutMetrics')return{cssContentSize:{width:1200,height:3000},cssVisualViewport:{clientWidth:1200,clientHeight:800}};if(method==='Page.captureScreenshot')return{data:'aGVsbG8='};return method==='Accessibility.getFullAXTree'?{nodes:[]}:{};}},runtime:{id:'test',getManifest:()=>({version:'0.6.0'}),onStartup:{addListener(fn){lifecycle.startup=fn}},onInstalled:{addListener(fn){lifecycle.installed=fn}},onMessage:{addListener(fn){popup=fn}},connectNative:()=>{nativeConnections++;return({onMessage:{addListener(fn){queueMicrotask(()=>fn({type:'ready'}))}},onDisconnect:event(),postMessage(message){posted.push(message)},disconnect(){}})}},storage:{local:{get:async()=>saved,set:async value=>Object.assign(saved,value)},session:{get:async keys=>{if(keys==null)return{...sessionSaved};if(Array.isArray(keys))return Object.fromEntries(keys.filter(k=>k in sessionSaved).map(k=>[k,sessionSaved[k]]));if(typeof keys==='string')return keys in sessionSaved?{[keys]:sessionSaved[keys]}:{};return{}},set:async value=>Object.assign(sessionSaved,value),remove:async keys=>{for(const key of [].concat(keys??[]))delete sessionSaved[key]}}},tabGroups:{query:async()=>[],update:async()=>{}},downloads:{download:async options=>{downloadCalls.push(options);return 42},search:async()=>[]}};
+ const event=()=>({addListener(){}});const chrome={tabs:{get:async id=>pages.get(id),query:async options=>options.active?[pages.get(1)]:options.windowId!==undefined?[...pages.values()].filter(t=>t.windowId===options.windowId):options.groupId!==undefined?[...pages.values()].filter(t=>t.groupId===options.groupId):[...pages.values()],create:async({url,windowId})=>{const t={id:nextTabId++,url,title:'New tab',windowId:windowId??1};pages.set(t.id,t);return t},move:async(tabIds,{windowId}={})=>{for(const id of [].concat(tabIds)){const t=pages.get(Number(id));if(t&&windowId!==undefined)t.windowId=windowId}},onRemoved:{addListener(fn){lifecycle.tabRemoved=fn}}},windows:{create:async options=>{const id=nextWindowId++;const win={id,focused:options.focused??false,state:'normal',left:options.left??0,top:options.top??0,width:options.width??1200,height:options.height??800,type:'normal'};windows.set(id,win);const tab={id:nextTabId++,url:options.url,title:'New window',windowId:id};pages.set(tab.id,tab);return{...win,tabs:[tab]}},get:async id=>windows.get(id),getAll:async()=>[...windows.values()].map(w=>({...w,tabs:[...pages.values()].filter(t=>t.windowId===w.id)})),remove:async id=>{windows.delete(id);for(const[tabId,tab]of pages)if(tab.windowId===id)pages.delete(tabId)},update:async(id,changes)=>Object.assign(windows.get(id),changes),getLastFocused:async()=>[...windows.values()].find(w=>w.focused)??[...windows.values()][0]},debugger:{attach:async({tabId})=>{if(attachedTabs.has(tabId))throw Error('Another debugger is already attached to the tab.');attachedTabs.add(tabId)},detach:async({tabId})=>{attachedTabs.delete(tabId)},onDetach:event(),onEvent:event(),sendCommand:async(target,method)=>{calls.push(method);if(method==='Runtime.enable')throw Error('Continuous console collection must not be enabled');if(method==='Page.getLayoutMetrics')return{cssContentSize:{width:1200,height:3000},cssVisualViewport:{clientWidth:1200,clientHeight:800}};if(method==='Page.captureScreenshot')return{data:'aGVsbG8='};return method==='Accessibility.getFullAXTree'?{nodes:[]}:{};}},runtime:{id:'test',getManifest:()=>({version:'0.7.0'}),onStartup:{addListener(fn){lifecycle.startup=fn}},onInstalled:{addListener(fn){lifecycle.installed=fn}},onMessage:{addListener(fn){popup=fn}},connectNative:()=>{nativeConnections++;return({onMessage:{addListener(fn){queueMicrotask(()=>fn({type:'ready'}))}},onDisconnect:event(),postMessage(message){posted.push(message)},disconnect(){}})}},storage:{local:{get:async()=>saved,set:async value=>Object.assign(saved,value)},session:{get:async keys=>{if(keys==null)return{...sessionSaved};if(Array.isArray(keys))return Object.fromEntries(keys.filter(k=>k in sessionSaved).map(k=>[k,sessionSaved[k]]));if(typeof keys==='string')return keys in sessionSaved?{[keys]:sessionSaved[keys]}:{};return{}},set:async value=>Object.assign(sessionSaved,value),remove:async keys=>{for(const key of [].concat(keys??[]))delete sessionSaved[key]}}},tabGroups:{query:async()=>[],update:async()=>{}},downloads:{download:async options=>{downloadCalls.push(options);return 42},search:async()=>[]}};
  if(options.delayRegistryGet){const get=chrome.storage.session.get;chrome.storage.session.get=async keys=>{const result=await get(keys);if(keys==='windowRegistry'||(Array.isArray(keys)&&keys.includes('windowRegistry')))await new Promise(r=>setTimeout(r,50));return result}}
  if(options.delayEmulationsGet){const get=chrome.storage.session.get;chrome.storage.session.get=async keys=>{const result=await get(keys);if(keys==='emulations'||(Array.isArray(keys)&&keys.includes('emulations')))await new Promise(r=>setTimeout(r,50));return result}}
  let scope;const load=async()=>{scope=vm.createContext({chrome,URL,Map,Set,Error,Number,JSON,Object,setTimeout,clearTimeout,crypto,navigator:{userAgent:'test-agent'}});vm.runInContext(await readFile(new URL('./extension/worker.js',import.meta.url),'utf8'),scope);await new Promise(resolve=>setImmediate(resolve))};await load();
@@ -135,7 +135,7 @@ test('announces its identity after the bridge connects',async()=>{
  await new Promise(resolve=>setImmediate(resolve));
  const hello=e.posted().find(m=>m.type==='hello');
  assert.ok(hello,'hello was not sent');
- assert.equal(hello.extensionVersion,'0.6.0');
+ assert.equal(hello.extensionVersion,'0.7.0');
  assert.equal(hello.userAgent,'test-agent');
  assert.equal(hello.instanceId,e.saved.instanceId);
 });
@@ -230,7 +230,11 @@ test('window updates reject duplicates, empty changes, and unknown windows',asyn
 test('closing windows refuses untracked and last windows',async()=>{
  const e=await environment();
  await e.connect();
- await assert.rejects(e.scope.action({command:'close-window',args:['1',''],sessionId:'agent-a'}),/created by browser_open_window/i);
+ await assert.rejects(e.scope.action({command:'close-window',args:['1',''],sessionId:'agent-a'}),error=>{
+  assert.match(error.message,/created by browser_open_window/i);
+  assert.match(error.message,/browser_adopt_window/i);
+  return true;
+ });
  const opened=JSON.parse(await e.scope.action({command:'open-window',args:[JSON.stringify({url:'https://example.com/a'})],sessionId:'agent-a'}));
  e.windows.delete(1);
  await assert.rejects(e.scope.action({command:'close-window',args:[String(opened.windowId),''],sessionId:'agent-a'}),/only Chrome window/i);
@@ -243,6 +247,56 @@ test('closing a tracked window removes it and its registry entry',async()=>{
  assert.equal(result.closed,true);
  assert.equal(e.windows.has(opened.windowId),false);
  assert.equal(e.sessionSaved.windowRegistry[opened.windowId],undefined);
+});
+test('adopting an untracked window records provenance and allows close',async()=>{
+ const e=await environment();
+ await e.connect();
+ const raw=await e.scope.chrome.windows.create({url:'https://example.com/raw'});
+ const adopted=JSON.parse(await e.scope.action({command:'adopt-window',args:[String(raw.id)],sessionId:'agent-a'}));
+ assert.equal(adopted.windowId,raw.id);
+ assert.equal(adopted.createdByTool,false);
+ assert.equal(adopted.adopted,true);
+ assert.equal(adopted.adoptedBy,'agent-a');
+ const listed=JSON.parse(await e.scope.action({command:'windows',args:[],sessionId:'agent-a'})).windows.find(w=>w.windowId===raw.id);
+ assert.equal(listed.adopted,true);
+ assert.equal(listed.createdByTool,false);
+ const closed=JSON.parse(await e.scope.action({command:'close-window',args:[String(raw.id),''],sessionId:'agent-a'}));
+ assert.equal(closed.closed,true);
+ assert.equal(e.windows.has(raw.id),false);
+ assert.equal(e.sessionSaved.windowRegistry[raw.id],undefined);
+});
+test('adoption is idempotent and never changes a tool-created window',async()=>{
+ const e=await environment();
+ await e.connect();
+ const raw=await e.scope.chrome.windows.create({url:'https://example.com/raw'});
+ const first=JSON.parse(await e.scope.action({command:'adopt-window',args:[String(raw.id)],sessionId:'agent-a'}));
+ const second=JSON.parse(await e.scope.action({command:'adopt-window',args:[String(raw.id)],sessionId:'agent-b'}));
+ assert.equal(second.adopted,true);
+ assert.equal(second.adoptedBy,'agent-a');
+ assert.equal(second.adoptedAt,first.adoptedAt);
+ const tool=JSON.parse(await e.scope.action({command:'open-window',args:[JSON.stringify({url:'https://example.com/tool'})],sessionId:'agent-a'}));
+ const toolAdopt=JSON.parse(await e.scope.action({command:'adopt-window',args:[String(tool.windowId)],sessionId:'agent-b'}));
+ assert.equal(toolAdopt.createdByTool,true);
+ assert.equal(toolAdopt.adopted,false);
+ assert.equal(e.sessionSaved.windowRegistry[tool.windowId].adopted,undefined);
+});
+test('adopting an unknown window fails',async()=>{
+ const e=await environment();await e.connect();
+ await assert.rejects(e.scope.action({command:'adopt-window',args:['999'],sessionId:'agent-a'}),/Unknown window/i);
+});
+test('the last-window guard still refuses an adopted window',async()=>{
+ const e=await environment();await e.connect();
+ const raw=await e.scope.chrome.windows.create({url:'https://example.com/raw'});
+ await e.scope.action({command:'adopt-window',args:[String(raw.id)],sessionId:'agent-a'});
+ e.windows.delete(1);e.pages.delete(1);
+ await assert.rejects(e.scope.action({command:'close-window',args:[String(raw.id),''],sessionId:'agent-a'}),/only Chrome window/i);
+});
+test('a claim on an adopted window blocks another session from closing it',async()=>{
+ const e=await environment();await e.connect();
+ const raw=await e.scope.chrome.windows.create({url:'https://example.com/raw'});
+ await e.scope.action({command:'adopt-window',args:[String(raw.id)],sessionId:'agent-a'});
+ await e.scope.action({command:'update-window',args:[String(raw.id),JSON.stringify({name:'adopted',claim:true})],sessionId:'agent-a'});
+ await assert.rejects(e.scope.action({command:'close-window',args:[String(raw.id),''],sessionId:'agent-b'}),/claimed by another agent/i);
 });
 test('a claim blocks window-scoped updates from another session',async()=>{
  const e=await environment();

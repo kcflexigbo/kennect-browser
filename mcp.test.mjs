@@ -22,6 +22,9 @@ test('MCP discovers browser tools and rejects invalid calls',async()=>{
   assert.match(zoomTool.description,/not a zoom/i);
   assert.match(zoomTool.description,/does not change/i);
   assert.match(zoomTool.description,/full-page screenshot/i);
+  const screenshotTool=list.result.tools.find(t=>t.name==='browser_screenshot');
+  assert.equal(screenshotTool.inputSchema.properties.fullPage.type,'boolean');
+  assert.match(screenshotTool.description,/fullPage:true/);
   const names=list.result.tools.map(t=>t.name);assert.ok(names.includes('browser_profiles'));assert.ok(names.includes('browser_set_default_profile'));assert.ok(names.includes('browser_download'));assert.ok(names.includes('browser_download_status'));
   const missingDownload=await call('tools/call',{name:'browser_download',arguments:{}});assert.equal(missingDownload.error.code,-32602);
   const badDownloadId=await call('tools/call',{name:'browser_download_status',arguments:{downloadId:'x'}});assert.equal(badDownloadId.error.code,-32602);

@@ -96,8 +96,21 @@ try{
   }
   case 'screenshot':{
    if(!args[0])throw new Error('Provide an output PNG path.');
-   let clip;if(args[1]){clip=JSON.parse(args[1]);if(!['x','y','width','height'].every(k=>Number.isFinite(clip[k]))||clip.width<=0||clip.height<=0)throw new Error('Invalid screenshot region');clip.scale=1;}
-   const {data}=await call('Page.captureScreenshot',{format:'png',...(clip?{clip}:{})});await writeFile(args[0],Buffer.from(data,'base64'));console.log(args[0]);break;
+   let clip,captureBeyondViewport=false;
+   if(args[1]){
+    const options=JSON.parse(args[1]);
+    if(options.fullPage){
+     const {cssContentSize:size}=await call('Page.getLayoutMetrics');
+     const width=Math.ceil(size?.width??0),height=Math.ceil(size?.height??0);
+     if(!(width>0&&height>0))throw new Error('Cannot read the page size for a full-page screenshot.');
+     const scale=Math.min(1,16000/width,16000/height);
+     clip={x:0,y:0,width,height,scale};captureBeyondViewport=true;
+    }else{
+     if(!['x','y','width','height'].every(k=>Number.isFinite(options[k]))||options.width<=0||options.height<=0)throw new Error('Invalid screenshot region');
+     clip={x:options.x,y:options.y,width:options.width,height:options.height,scale:1};
+    }
+   }
+   const {data}=await call('Page.captureScreenshot',{format:'png',...(clip?{clip}:{}),...(captureBeyondViewport?{captureBeyondViewport:true}:{})});await writeFile(args[0],Buffer.from(data,'base64'));console.log(args[0]);break;
   }
   case 'navigate':{
    const r=await call('Page.navigate',{url:checkUrl(args[0])});if(r.errorText)throw new Error(r.errorText);console.log('Navigation requested. Take a fresh snapshot.');break;

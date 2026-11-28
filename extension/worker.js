@@ -110,7 +110,43 @@ function allowed(url){try{const u=new URL(url);return ['https:','http:'].include
 function approved(url){return allowed(url)&&approvedOrigins.has(new URL(url).origin)}
 function notConnected(t){return Error(`This tab is on ${new URL(t.url).origin}, which is not connected yet. Use the task context to decide whether it belongs: if it is part of this task and the new origin is expected, reselect it with browser_select_tab (tabId ${t.id}) and retry. If it is unrelated or the origin is unexpected, check with the user before connecting. Click Connect in the extension only if reselecting fails.`)}
 const cdp=(tabId,method,params={})=>chrome.debugger.sendCommand({tabId},method,params);
-async function ensureAttached(t){if(attached.has(t.id))return;try{await chrome.debugger.attach({tabId:t.id},'1.3')}catch(e){if(!/Another debugger is already attached/i.test(e?.message??''))throw e}attached.add(t.id)}
+function indicatorScript(mode,label){
+ const payload=JSON.stringify({mode,label:label||''});
+ return `(()=>{const cfg=${payload};const ID='__kennect_browser_overlay__';let root=document.getElementById(ID);if(cfg.mode==='off'){if(root)root.remove();return;}if(!document.documentElement)return;if(!root){root=document.createElement('div');root.id=ID;root.setAttribute('aria-hidden','true');root.setAttribute('role','presentation');root.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483647;';const st=document.createElement('style');st.textContent='@keyframes __kb_pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}@keyframes __kb_ripple{0%{transform:translate(-50%,-50%) scale(.4);opacity:.95}100%{transform:translate(-50%,-50%) scale(2.2);opacity:0}}';root.appendChild(st);const frame=document.createElement('div');frame.dataset.kbFrame='1';frame.style.cssText='position:fixed;inset:0;pointer-events:none;transition:box-shadow 180ms ease;';root.appendChild(frame);const pill=document.createElement('div');pill.dataset.kbPill='1';pill.style.cssText='position:fixed;right:14px;bottom:14px;display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:9999px;font:600 12px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.28);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none;letter-spacing:.01em;';root.appendChild(pill);document.documentElement.appendChild(root);}const isRec=cfg.mode==='recording';const frame=root.querySelector('[data-kb-frame]');const pill=root.querySelector('[data-kb-pill]');if(frame)frame.style.boxShadow=isRec?'inset 0 0 0 3px rgba(220,38,38,.7)':'inset 0 0 0 2px rgba(37,99,235,.55)';if(pill){pill.style.background=isRec?'rgba(185,28,28,.92)':'rgba(29,78,216,.9)';const dotColor=isRec?'#fecaca':'#93c5fd';const icon=isRec?'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>':'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>';const baseText=isRec?'REC · Kennect':'Kennect Control';const text=cfg.label?baseText+' · '+cfg.label:baseText;pill.innerHTML='<span style="width:8px;height:8px;border-radius:9999px;background:'+dotColor+';display:inline-block;animation:__kb_pulse 1.2s ease-in-out infinite"></span>'+icon+'<span></span>';pill.lastChild.textContent=text;}})()`;
+}
+function rippleScript(x,y,mode){
+ const color=mode==='recording'?'#ef4444':'#3b82f6';
+ return `(()=>{const root=document.getElementById('__kennect_browser_overlay__');if(!root)return;const dot=document.createElement('div');dot.style.cssText='position:fixed;left:${Number(x)}px;top:${Number(y)}px;width:22px;height:22px;border-radius:9999px;border:3px solid ${color};background:${color}33;pointer-events:none;animation:__kb_ripple 650ms ease-out forwards;';root.appendChild(dot);setTimeout(()=>dot.remove(),700);})()`;
+}
+async function updateTabIndicator(tabId,actionLabel=''){
+ const rec=recordings.get(tabId);
+ const isRecording=Boolean(rec&&!rec.stopped);
+ const isAttached=attached.has(tabId);
+ const mode=isRecording?'recording':(isAttached?'controlling':'off');
+ try{
+  if(chrome.action?.setBadgeText){
+   await chrome.action.setBadgeText({tabId,text:isRecording?'REC':(isAttached?'AI':'')}).catch(()=>{});
+   if(isRecording||isAttached){
+    await chrome.action.setBadgeBackgroundColor?.({tabId,color:isRecording?'#DC2626':'#2563EB'}).catch(()=>{});
+    await chrome.action.setBadgeTextColor?.({tabId,color:'#FFFFFF'}).catch(()=>{});
+   }
+   await chrome.action.setTitle?.({tabId,title:isRecording?'Kennect Browser — Recording this tab':(isAttached?'Kennect Browser — Controlling this tab':'Kennect Browser')}).catch(()=>{});
+  }
+ }catch{}
+ if(isAttached){
+  try{await cdp(tabId,'Runtime.evaluate',{expression:indicatorScript(mode,actionLabel),silent:true})}catch{}
+ }
+}
+async function flashActionPoint(tabId,x,y,label=''){
+ if(!attached.has(tabId))return;
+ const rec=recordings.get(tabId);
+ const mode=rec&&!rec.stopped?'recording':'controlling';
+ await updateTabIndicator(tabId,label);
+ if(Number.isFinite(x)&&Number.isFinite(y)){
+  try{await cdp(tabId,'Runtime.evaluate',{expression:rippleScript(x,y,mode),silent:true})}catch{}
+ }
+}
+async function ensureAttached(t){if(attached.has(t.id))return;try{await chrome.debugger.attach({tabId:t.id},'1.3')}catch(e){if(!/Another debugger is already attached/i.test(e?.message??''))throw e}attached.add(t.id);void updateTabIndicator(t.id)}
 async function persistState(){await chrome.storage.session.set({approvedOrigins:[...approvedOrigins],connectedTab:connectedTab??null})}
 async function restoreState(){const s=await chrome.storage.session.get(['approvedOrigins','connectedTab']);for(const origin of s.approvedOrigins??[])approvedOrigins.add(origin);if(Number.isInteger(s.connectedTab))connectedTab=s.connectedTab}
 const stateReady=restoreState().catch(()=>{});
@@ -142,7 +178,8 @@ function connect(){
  });return nativeConnecting;
 }
 
-chrome.debugger.onDetach.addListener(({tabId})=>{attached.delete(tabId);emulationApplied.delete(tabId);watching.delete(tabId);requests.delete(tabId);consoleTabs.delete(tabId);consoleEntries.delete(tabId);const r=recordings.get(tabId);if(r){r.stopped=true;clearInterval(r.timer);}recordings.delete(tabId)});
+chrome.debugger.onDetach.addListener(({tabId})=>{attached.delete(tabId);emulationApplied.delete(tabId);watching.delete(tabId);requests.delete(tabId);consoleTabs.delete(tabId);consoleEntries.delete(tabId);const r=recordings.get(tabId);if(r){r.stopped=true;clearInterval(r.timer);}recordings.delete(tabId);void updateTabIndicator(tabId)});
+chrome.tabs.onUpdated?.addListener((tabId,changeInfo)=>{if(changeInfo.status==='complete'&&attached.has(tabId))void updateTabIndicator(tabId)});
 chrome.tabs.onRemoved.addListener(tabId=>{emulationApplied.delete(tabId);void withEmulationState(async()=>{if(!emulations[tabId])return;delete emulations[tabId];await saveEmulations()}).catch(()=>{})});
 chrome.debugger.onEvent.addListener(({tabId},method,p)=>{
  if(consoleTabs.has(tabId)){
@@ -172,7 +209,7 @@ chrome.runtime.onMessage.addListener((m,sender,respond)=>{
    if(t&&allowed(t.url)){approvedOrigins.add(new URL(t.url).origin);await tab(t.id,true);connectedTab=t.id;}
    await chrome.storage.session.set({connectionError:null});await persistState();return{ok:true,tabId:connectedTab};
   }
-  if(m.type==='disconnect'){autoConnect=false;await chrome.storage.local.set({autoConnect:false});clearTimeout(retryTimer);retryTimer=undefined;for(const id of [...attached])await chrome.debugger.detach({tabId:id}).catch(()=>{});nativePort?.disconnect();nativePort=null;nativeReady=false;connectedTab=undefined;approvedOrigins.clear();await emulationsReady;emulations={};emulationApplied.clear();await chrome.storage.session.remove(['approvedOrigins','connectedTab',EMULATION_KEY]);return{ok:true}}
+  if(m.type==='disconnect'){autoConnect=false;await chrome.storage.local.set({autoConnect:false});clearTimeout(retryTimer);retryTimer=undefined;for(const id of [...attached]){try{await cdp(id,'Runtime.evaluate',{expression:indicatorScript('off',''),silent:true})}catch{}await chrome.debugger.detach({tabId:id}).catch(()=>{});attached.delete(id);void updateTabIndicator(id);}nativePort?.disconnect();nativePort=null;nativeReady=false;connectedTab=undefined;approvedOrigins.clear();await emulationsReady;emulations={};emulationApplied.clear();await chrome.storage.session.remove(['approvedOrigins','connectedTab',EMULATION_KEY]);return{ok:true}}
   if(m.type==='status')return{ok:true,tabId:connectedTab,connected:!!nativePort&&nativeReady,autoConnect,error:(await chrome.storage.session.get('connectionError')).connectionError};
   throw Error('Unknown popup action');
  })().then(respond,e=>respond({ok:false,error:e.message}));return true;
@@ -387,32 +424,36 @@ async function action({command,args=[],tabId,sessionId='local'}){
   case 'record-start':{
    const opts=JSON.parse(args[0]||'{}'),interval=opts.intervalMs??700,maxFrames=opts.maxFrames??30;if(interval<250||interval>5000||maxFrames<1||maxFrames>60)throw Error('Invalid recording settings');
    const old=recordings.get(id);if(old)clearInterval(old.timer);const recording={frames:[],busy:false,stopped:false,bytes:0,timer:null,error:null};recordings.set(id,recording);
+   await updateTabIndicator(id);
    const capture=async()=>{if(recording.busy||recording.stopped||recording.frames.length>=maxFrames)return;recording.busy=true;try{
     const {cssVisualViewport:v}=await cdp(id,'Page.getLayoutMetrics');const scale=Math.min(1,800/v.clientWidth);const {data}=await cdp(id,'Page.captureScreenshot',{format:'png',clip:{x:v.pageX,y:v.pageY,width:v.clientWidth,height:v.clientHeight,scale}});
-    if(recording.stopped)return;recording.bytes+=data.length;if(recording.bytes>12*1024*1024){clearInterval(recording.timer);return;}recording.frames.push({png:data,duration:interval});if(recording.frames.length>=maxFrames)clearInterval(recording.timer);
-   }catch(e){recording.error=e.message;clearInterval(recording.timer)}finally{recording.busy=false}};
+    if(recording.stopped)return;recording.bytes+=data.length;if(recording.bytes>12*1024*1024){recording.stopped=true;clearInterval(recording.timer);void updateTabIndicator(id);return;}recording.frames.push({png:data,duration:interval});if(recording.frames.length>=maxFrames){recording.stopped=true;clearInterval(recording.timer);void updateTabIndicator(id);}
+   }catch(e){recording.error=e.message;recording.stopped=true;clearInterval(recording.timer);void updateTabIndicator(id)}finally{recording.busy=false}};
    await capture();if(recording.error)throw Error(recording.error);if(recording.frames.length<maxFrames)recording.timer=setInterval(capture,interval);return 'Recording started. Capture stops automatically at the frame or memory limit.';
   }
-  case 'record-stop':{const r=recordings.get(id);if(!r)throw Error('No recording exists');r.stopped=true;clearInterval(r.timer);return JSON.stringify({frames:r.frames.length,error:r.error});}
-  case 'record-export':{const r=recordings.get(id);if(!r||!r.frames.length)throw Error('No recording frames exist');r.stopped=true;clearInterval(r.timer);return {frames:r.frames};}
-  case 'record-clear':{const r=recordings.get(id);if(r){r.stopped=true;clearInterval(r.timer);}recordings.delete(id);return 'Recording cleared.';}
+  case 'record-stop':{const r=recordings.get(id);if(!r)throw Error('No recording exists');r.stopped=true;clearInterval(r.timer);void updateTabIndicator(id);return JSON.stringify({frames:r.frames.length,error:r.error});}
+  case 'record-export':{const r=recordings.get(id);if(!r||!r.frames.length)throw Error('No recording frames exist');r.stopped=true;clearInterval(r.timer);void updateTabIndicator(id);return {frames:r.frames};}
+  case 'record-clear':{const r=recordings.get(id);if(r){r.stopped=true;clearInterval(r.timer);}recordings.delete(id);void updateTabIndicator(id);return 'Recording cleared.';}
   case 'status':return JSON.stringify({title:t.title,url:t.url,transport:'extension',tabId:id});
   case 'snapshot':{const {nodes}=await cdp(id,'Accessibility.getFullAXTree');return [`Page: ${t.title}`,`URL: ${t.url}`,...nodes.filter(n=>!n.ignored&&n.name?.value&&n.role?.value!=='InlineTextBox').map(n=>`[${n.backendDOMNodeId??'-'}] ${n.role?.value}: ${n.name.value}`)].join('\n')}
-  case 'navigate':if(!approved(args[0]))throw Error('Connect this website in the extension before navigating to it.');await chrome.tabs.update(id,{url:args[0]});return 'Navigation requested.';
+  case 'navigate':if(!approved(args[0]))throw Error('Connect this website in the extension before navigating to it.');await updateTabIndicator(id,'Navigating');await chrome.tabs.update(id,{url:args[0]});return 'Navigation requested.';
   case 'close-tab':await chrome.tabs.remove(id);return 'Tab closed.';
   case 'click':{
    const node=Number(args[0]);const {nodes}=await cdp(id,'Accessibility.getFullAXTree');if(!nodes.some(n=>!n.ignored&&n.backendDOMNodeId===node))throw Error('Element is stale; take a new snapshot.');
    await cdp(id,'DOM.scrollIntoViewIfNeeded',{backendNodeId:node});const {model}=await cdp(id,'DOM.getBoxModel',{backendNodeId:node});const q=model.content,x=(q[0]+q[2]+q[4]+q[6])/4,y=(q[1]+q[3]+q[5]+q[7])/4;
+   await flashActionPoint(id,x,y,'Clicking');
    await cdp(id,'Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});await cdp(id,'Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1});return 'Clicked. Verify with a fresh snapshot.';
   }
   case 'fill':{
    const node=Number(args[0]);const {nodes}=await cdp(id,'Accessibility.getFullAXTree');if(!nodes.some(n=>!n.ignored&&n.backendDOMNodeId===node&&['textbox','searchbox','combobox'].includes(n.role?.value)))throw Error('Use a current text field ID.');
+   try{const {model}=await cdp(id,'DOM.getBoxModel',{backendNodeId:node});const q=model.content;await flashActionPoint(id,(q[0]+q[2]+q[4]+q[6])/4,(q[1]+q[3]+q[5]+q[7])/4,'Filling');}catch{await updateTabIndicator(id,'Filling');}
    const modifiers=(await chrome.runtime.getPlatformInfo()).os==='mac'?4:2;await cdp(id,'DOM.focus',{backendNodeId:node});await cdp(id,'Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA',modifiers,windowsVirtualKeyCode:65});await cdp(id,'Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',modifiers,windowsVirtualKeyCode:65});await cdp(id,'Input.insertText',{text:args.slice(1).join(' ')});return 'Field filled.';
   }
-  case 'type':await cdp(id,'Input.insertText',{text:args.join(' ')});return 'Text entered.';
+  case 'type':await updateTabIndicator(id,'Typing');await cdp(id,'Input.insertText',{text:args.join(' ')});return 'Text entered.';
   case 'key':{const parts=args[0].split('+'),key=parts.pop(),codes={Enter:13,Tab:9,Escape:27,Backspace:8,Delete:46,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Home:36,End:35,PageUp:33,PageDown:34,Space:32};if(!Object.hasOwn(codes,key)&&!/^[a-zA-Z0-9]$/.test(key))throw Error('Unsupported key');let modifiers=0;for(const p of parts){const bit={Alt:1,Ctrl:2,Meta:4,Shift:8}[p];if(!bit)throw Error('Unsupported modifier');modifiers|=bit}const code=key.length===1?(/[a-z]/i.test(key)?'Key'+key.toUpperCase():'Digit'+key):key;const data={key:key==='Space'?' ':key,code,modifiers,windowsVirtualKeyCode:codes[key]??key.toUpperCase().charCodeAt(0)};await cdp(id,'Input.dispatchKeyEvent',{type:'keyDown',...data});await cdp(id,'Input.dispatchKeyEvent',{type:'keyUp',...data});return 'Key pressed.';}
-  case 'scroll':{const deltaY=Number(args[0]);if(!Number.isFinite(deltaY)||Math.abs(deltaY)>2000)throw Error('Invalid scroll distance');const {cssVisualViewport:v}=await cdp(id,'Page.getLayoutMetrics');await cdp(id,'Input.dispatchMouseEvent',{type:'mouseWheel',x:v.clientWidth/2,y:v.clientHeight/2,deltaX:0,deltaY});return 'Scrolled.'}
+  case 'scroll':{const deltaY=Number(args[0]);if(!Number.isFinite(deltaY)||Math.abs(deltaY)>2000)throw Error('Invalid scroll distance');await updateTabIndicator(id,'Scrolling');const {cssVisualViewport:v}=await cdp(id,'Page.getLayoutMetrics');await cdp(id,'Input.dispatchMouseEvent',{type:'mouseWheel',x:v.clientWidth/2,y:v.clientHeight/2,deltaX:0,deltaY});return 'Scrolled.'}
   case 'mouse':{const a=JSON.parse(args[0]);if(!Number.isFinite(a.x)||!Number.isFinite(a.y)||a.x<0||a.y<0)throw Error('Invalid screenshot coordinates');
+   await flashActionPoint(id,a.x,a.y,a.action||'Mouse');
    if(a.action==='hover'){await cdp(id,'Input.dispatchMouseEvent',{type:'mouseMoved',x:a.x,y:a.y});return 'Pointer moved.';}
    const button=a.action==='right_click'?'right':'left',clickCount=a.action==='double_click'?2:a.action==='triple_click'?3:1;
    if(a.action==='drag'){if(!Number.isFinite(a.endX)||!Number.isFinite(a.endY))throw Error('Missing drag destination');await cdp(id,'Input.dispatchMouseEvent',{type:'mouseMoved',x:a.x,y:a.y});await cdp(id,'Input.dispatchMouseEvent',{type:'mousePressed',x:a.x,y:a.y,button:'left',clickCount:1});for(let i=1;i<=10;i++)await cdp(id,'Input.dispatchMouseEvent',{type:'mouseMoved',x:a.x+(a.endX-a.x)*i/10,y:a.y+(a.endY-a.y)*i/10,button:'left',buttons:1});await cdp(id,'Input.dispatchMouseEvent',{type:'mouseReleased',x:a.endX,y:a.endY,button:'left',clickCount:1});return 'Dragged.';}

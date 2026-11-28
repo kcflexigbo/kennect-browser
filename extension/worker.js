@@ -113,7 +113,7 @@ const cdp=(tabId,method,params={})=>chrome.debugger.sendCommand({tabId},method,p
 const cursorPos=new Map();
 function cursorScript(mode,opts={}){
  const payload=JSON.stringify({mode,...opts});
- return `(()=>{const cfg=${payload};const ID='__kennect_browser_cursor__';let root=document.getElementById(ID);if(cfg.mode==='off'){if(root)root.remove();return;}if(!document.documentElement)return;if(!root){root=document.createElement('div');root.id=ID;root.setAttribute('aria-hidden','true');root.setAttribute('role','presentation');root.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden;';const st=document.createElement('style');st.textContent='@keyframes __kb_ripple{0%{transform:translate(-50%,-50%) scale(.35);opacity:.95}100%{transform:translate(-50%,-50%) scale(2.1);opacity:0}}@keyframes __kb_rec_dot{0%,100%{opacity:1}50%{opacity:.35}}';root.appendChild(st);const ptr=document.createElement('div');ptr.dataset.kbPtr='1';ptr.style.cssText='position:fixed;left:0;top:0;width:28px;height:28px;pointer-events:none;transform:translate3d(-100px,-100px,0);transition:transform 200ms cubic-bezier(.22,1,.36,1);filter:drop-shadow(0 2px 4px rgba(0,0,0,.35));will-change:transform;';ptr.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 3.2L19.4 12.6L12.7 14.1L9.4 20.2L4.5 3.2Z" fill="#111827" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/></svg><span data-kb-rec="1" style="display:none;position:absolute;left:15px;top:16px;width:8px;height:8px;border-radius:9999px;background:#ef4444;border:1.5px solid #fff;animation:__kb_rec_dot 1.1s ease-in-out infinite;"></span>';root.appendChild(ptr);document.documentElement.appendChild(root);}const ptr=root.querySelector('[data-kb-ptr]');const recDot=root.querySelector('[data-kb-rec]');if(recDot)recDot.style.display=cfg.mode==='recording'?'block':'none';if(ptr&&Number.isFinite(cfg.x)&&Number.isFinite(cfg.y)){if(cfg.instant)ptr.style.transition='none';else ptr.style.transition='transform 200ms cubic-bezier(.22,1,.36,1)';ptr.style.transform='translate3d('+cfg.x+'px,'+cfg.y+'px,0)'+(cfg.press?' scale(0.86)':'');if(cfg.press)setTimeout(()=>{ptr.style.transform='translate3d('+cfg.x+'px,'+cfg.y+'px,0)';},160);}if(cfg.ripple&&Number.isFinite(cfg.x)&&Number.isFinite(cfg.y)){const color=cfg.mode==='recording'?'#ef4444':'#2563eb';const ring=document.createElement('div');ring.style.cssText='position:fixed;left:'+cfg.x+'px;top:'+cfg.y+'px;width:20px;height:20px;border-radius:9999px;border:2.5px solid '+color+';background:'+color+'29;pointer-events:none;animation:__kb_ripple 520ms ease-out forwards;';root.appendChild(ring);setTimeout(()=>ring.remove(),560);}})()`;
+ return `(()=>{const cfg=${payload};const ID='__kennect_browser_cursor__';let root=document.getElementById(ID);if(cfg.mode==='off'){if(root)root.remove();return;}if(!document.documentElement)return;if(!root){root=document.createElement('div');root.id=ID;root.setAttribute('aria-hidden','true');root.setAttribute('role','presentation');root.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden;';const st=document.createElement('style');st.textContent='@keyframes __kb_ripple{0%{transform:translate(-50%,-50%) scale(.4);opacity:1}100%{transform:translate(-50%,-50%) scale(2.3);opacity:0}}@keyframes __kb_rec_dot{0%,100%{opacity:1}50%{opacity:.35}}';root.appendChild(st);const ptr=document.createElement('div');ptr.dataset.kbPtr='1';ptr.style.cssText='position:fixed;left:0;top:0;width:32px;height:32px;pointer-events:none;transform:translate3d(-100px,-100px,0);transition:transform 200ms cubic-bezier(.22,1,.36,1);filter:drop-shadow(0 2px 6px rgba(0,0,0,.45));will-change:transform;';ptr.innerHTML='<svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 3.2L19.4 12.6L12.7 14.1L9.4 20.2L4.5 3.2Z" fill="#111827" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/></svg><span data-kb-rec="1" style="display:none;position:absolute;left:18px;top:19px;width:9px;height:9px;border-radius:9999px;background:#ef4444;border:1.5px solid #fff;animation:__kb_rec_dot 1.1s ease-in-out infinite;"></span>';root.appendChild(ptr);document.documentElement.appendChild(root);}const ptr=root.querySelector('[data-kb-ptr]');const recDot=root.querySelector('[data-kb-rec]');if(recDot)recDot.style.display=cfg.mode==='recording'?'block':'none';const x=Number.isFinite(cfg.x)?cfg.x:(cfg.centerIfUnset?Math.round(window.innerWidth/2):NaN);const y=Number.isFinite(cfg.y)?cfg.y:(cfg.centerIfUnset?Math.round(window.innerHeight/2):NaN);if(ptr&&Number.isFinite(x)&&Number.isFinite(y)){if(cfg.instant)ptr.style.transition='none';else ptr.style.transition='transform 200ms cubic-bezier(.22,1,.36,1)';ptr.style.transform='translate3d('+x+'px,'+y+'px,0)'+(cfg.press?' scale(0.86)':'');if(cfg.press)setTimeout(()=>{ptr.style.transform='translate3d('+x+'px,'+y+'px,0)';},180);}if(cfg.ripple&&Number.isFinite(x)&&Number.isFinite(y)){const color=cfg.mode==='recording'?'#ef4444':'#2563eb';const ring=document.createElement('div');ring.style.cssText='position:fixed;left:'+x+'px;top:'+y+'px;width:24px;height:24px;border-radius:9999px;border:3px solid '+color+';background:'+color+'33;pointer-events:none;animation:__kb_ripple 560ms ease-out forwards;';root.appendChild(ring);setTimeout(()=>ring.remove(),600);}})()`;
 }
 async function updateTabIndicator(tabId){
  const rec=recordings.get(tabId);
@@ -132,19 +132,23 @@ async function updateTabIndicator(tabId){
  }catch{}
  if(isAttached){
   const pos=cursorPos.get(tabId);
-  try{await cdp(tabId,'Runtime.evaluate',{expression:cursorScript(mode,pos?{x:pos.x,y:pos.y,instant:true}:{}),silent:true})}catch{}
+  try{await cdp(tabId,'Runtime.evaluate',{expression:cursorScript(mode,pos?{x:pos.x,y:pos.y,instant:true}:{centerIfUnset:isRecording,instant:true}),silent:true})}catch{}
  }
 }
 async function moveCursorTo(tabId,x,y,{click=false,instant=false}={}){
  if(!attached.has(tabId)||!Number.isFinite(x)||!Number.isFinite(y))return;
  const rec=recordings.get(tabId);
- const mode=rec&&!rec.stopped?'recording':'controlling';
+ const isRecording=Boolean(rec&&!rec.stopped);
+ const mode=isRecording?'recording':'controlling';
  const prev=cursorPos.get(tabId);
  cursorPos.set(tabId,{x,y});
  try{
   await cdp(tabId,'Runtime.evaluate',{expression:cursorScript(mode,{x,y,instant}),silent:true});
-  if(!instant&&prev&&(Math.hypot(x-prev.x,y-prev.y)>12))await new Promise(r=>setTimeout(r,180));
-  if(click)await cdp(tabId,'Runtime.evaluate',{expression:cursorScript(mode,{x,y,press:true,ripple:true,instant:true}),silent:true});
+  if(!instant&&prev&&(Math.hypot(x-prev.x,y-prev.y)>12))await new Promise(r=>setTimeout(r,200));
+  if(click){
+   await cdp(tabId,'Runtime.evaluate',{expression:cursorScript(mode,{x,y,press:true,ripple:true,instant:true}),silent:true});
+   if(isRecording&&rec.capture)await rec.capture();
+  }
  }catch{}
 }
 async function ensureAttached(t){if(attached.has(t.id))return;try{await chrome.debugger.attach({tabId:t.id},'1.3')}catch(e){if(!/Another debugger is already attached/i.test(e?.message??''))throw e}attached.add(t.id);void updateTabIndicator(t.id)}
@@ -424,12 +428,13 @@ async function action({command,args=[],tabId,sessionId='local'}){
   case 'console-stop':consoleTabs.delete(id);await cdp(id,'Runtime.disable');return 'Console capture stopped.';
   case 'record-start':{
    const opts=JSON.parse(args[0]||'{}'),interval=opts.intervalMs??700,maxFrames=opts.maxFrames??30;if(interval<250||interval>5000||maxFrames<1||maxFrames>60)throw Error('Invalid recording settings');
-   const old=recordings.get(id);if(old)clearInterval(old.timer);const recording={frames:[],busy:false,stopped:false,bytes:0,timer:null,error:null};recordings.set(id,recording);
+   const old=recordings.get(id);if(old)clearInterval(old.timer);const recording={frames:[],busy:false,stopped:false,bytes:0,timer:null,error:null,capture:null};recordings.set(id,recording);
    await updateTabIndicator(id);
    const capture=async()=>{if(recording.busy||recording.stopped||recording.frames.length>=maxFrames)return;recording.busy=true;try{
-    const {cssVisualViewport:v}=await cdp(id,'Page.getLayoutMetrics');const scale=Math.min(1,800/v.clientWidth);const {data}=await cdp(id,'Page.captureScreenshot',{format:'png',clip:{x:v.pageX,y:v.pageY,width:v.clientWidth,height:v.clientHeight,scale}});
-    if(recording.stopped)return;recording.bytes+=data.length;if(recording.bytes>12*1024*1024){recording.stopped=true;clearInterval(recording.timer);void updateTabIndicator(id);return;}recording.frames.push({png:data,duration:interval});if(recording.frames.length>=maxFrames){recording.stopped=true;clearInterval(recording.timer);void updateTabIndicator(id);}
+    const {cssVisualViewport:v}=await cdp(id,'Page.getLayoutMetrics');const scale=Math.min(1,720/v.clientWidth);const {data}=await cdp(id,'Page.captureScreenshot',{format:'png',clip:{x:v.pageX,y:v.pageY,width:v.clientWidth,height:v.clientHeight,scale}});
+    if(recording.stopped)return;recording.bytes+=data.length;if(recording.bytes>32*1024*1024){recording.stopped=true;clearInterval(recording.timer);void updateTabIndicator(id);return;}recording.frames.push({png:data,duration:interval});if(recording.frames.length>=maxFrames){recording.stopped=true;clearInterval(recording.timer);void updateTabIndicator(id);}
    }catch(e){recording.error=e.message;recording.stopped=true;clearInterval(recording.timer);void updateTabIndicator(id)}finally{recording.busy=false}};
+   recording.capture=capture;
    await capture();if(recording.error)throw Error(recording.error);if(recording.frames.length<maxFrames)recording.timer=setInterval(capture,interval);return 'Recording started. Capture stops automatically at the frame or memory limit.';
   }
   case 'record-stop':{const r=recordings.get(id);if(!r)throw Error('No recording exists');r.stopped=true;clearInterval(r.timer);void updateTabIndicator(id);return JSON.stringify({frames:r.frames.length,error:r.error});}
